@@ -640,6 +640,12 @@ class SyncEgyptHandler(BaseAPIHandler):
         self.write_json(result, status=200)
 
 
+class HealthHandler(tornado.web.RequestHandler):
+    def get(self):
+        self.set_header("Content-Type", "application/json; charset=utf-8")
+        self.finish(json.dumps({"status": "ok", "service": "masarscan"}))
+
+
 class RobotsHandler(tornado.web.RequestHandler):
     def get(self):
         self.set_header("Content-Type", "text/plain; charset=utf-8")
@@ -789,6 +795,7 @@ def make_app() -> tornado.web.Application:
             (r"/api/partner/stats", PartnerStatsHandler),
             (r"/api/partner/trips", PartnerTripsHandler),
             (r"/api/partner/trips/([0-9]+)", PartnerTripDetailHandler),
+            (r"/health", HealthHandler),
             (r"/robots\.txt", RobotsHandler),
             (r"/sitemap\.xml", SitemapHandler),
             (r"/admin", AdminPageHandler),
