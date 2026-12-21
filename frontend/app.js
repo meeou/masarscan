@@ -446,7 +446,9 @@ function renderSearchResults(data) {
 
       const liveBadge =
         trip.data_source === "live"
-          ? `<span class="badge" style="background:#ecfdf5;color:#047857;border:1px solid #a7f3d0">🟢 ${state.lang === "ar" ? "سعر حقيقي لايف" : "Live Verified"}</span>`
+          ? `<span class="badge badge-live">🟢 ${state.lang === "ar" ? "سعر حقيقي لايف" : "Live Verified"}</span>`
+          : trip.data_source === "schedule"
+          ? `<span class="badge badge-schedule">🗓 ${state.lang === "ar" ? "جدول رسمي" : "Official Schedule"}</span>`
           : "";
 
       const allBadgesHtml = liveBadge + badgesHtml;
@@ -902,14 +904,15 @@ async function init() {
 
   const [{ cities }, syncStatus] = await Promise.all([api("/api/cities"), api("/api/sync/egypt").catch(() => null)]);
   state.cities = cities;
-  if (syncStatus && syncStatus.live_trips_count > 0) {
+  if (syncStatus && (syncStatus.live_trips_count > 0 || syncStatus.schedule_trips_count > 0)) {
     const notice = document.querySelector(".meta-notice");
     if (notice) {
       const ts = syncStatus.last_synced_at ? syncStatus.last_synced_at.replace("T", " ") : "";
+      const sch = syncStatus.schedule_trips_count || 0;
       notice.innerHTML = `<span>🟢</span><span>${
         state.lang === "ar"
-          ? `تحديث تلقائي لايف كل ${syncStatus.interval_mins} دقيقة (${syncStatus.live_trips_count} رحلة حقيقية لايف • آخر تحديث: ${ts}) — التحويل مباشر لمواقع الشركات بدون أي رسوم.`
-          : `Auto-refresh live every ${syncStatus.interval_mins}m (${syncStatus.live_trips_count} live trips • last sync: ${ts}) — zero booking fees.`
+          ? `تحديث تلقائي لايف كل ${syncStatus.interval_mins} دقيقة (${syncStatus.live_trips_count} رحلة أتوبيس وطيران لايف${sch ? ` + ${sch} رحلة قطار بجدول رسمي` : ""} • آخر تحديث: ${ts}) — التحويل مباشر لمواقع الشركات.`
+          : `Auto-refresh every ${syncStatus.interval_mins}m (${syncStatus.live_trips_count} live bus & flight trips${sch ? ` + ${sch} official train schedules` : ""} • last sync: ${ts}) — direct redirect to operators.`
       }</span>`;
     }
   }

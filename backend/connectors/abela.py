@@ -38,7 +38,7 @@ def get_abela_trips() -> List[Dict]:
                 "amenities_json": json.dumps(["ac", "snack", "recline", "baggage"]),
                 "seats_available": 12,
                 "is_sponsored": 0,
-                "data_source": "live",
+                "data_source": "schedule",
                 "external_id": f"abela_{tno}_{origin}_{dest}",
                 "booking_url": "https://abelatrains.com",
                 "last_synced_at": synced_at,

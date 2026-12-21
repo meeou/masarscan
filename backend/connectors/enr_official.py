@@ -431,7 +431,7 @@ def get_enr_official_trips() -> List[Dict]:
                     "amenities_json": json.dumps(amenities),
                     "seats_available": seats,
                     "is_sponsored": 0,
-                    "data_source": "live",
+                    "data_source": "schedule",
                     "external_id": f"enr_{train_no}_{origin}_{dest}_{class_key}",
                     "booking_url": "https://obs.enr.gov.eg/o-city/obs/enr/railway/en/booktickets",
                     "last_synced_at": synced_at,

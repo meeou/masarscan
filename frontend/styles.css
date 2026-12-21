@@ -691,6 +691,8 @@ body {
 .badge-fastest { background: #dbeafe; color: #1e40af; }
 .badge-best { background: #fef3c7; color: #92400e; }
 .badge-sponsored { background: #f3e8ff; color: #6b21a8; }
+.badge-live { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+.badge-schedule { background: #fffbeb; color: #92400e; border: 1px solid #fde68a; }
 
 .trip-operator-row {
   display: flex;
@@ -1204,12 +1206,53 @@ body {
   }
 }
 
+/* Guides Hub (SEO) */
+.section-guides {
+  padding: 12px 0 28px;
+}
+
+.guides-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 14px;
+}
+
+.guide-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  text-decoration: none;
+  color: inherit;
+  transition: 0.2s;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.guide-card:hover {
+  border-color: var(--primary);
+  box-shadow: var(--shadow);
+  transform: translateY(-2px);
+}
+
+.guide-title {
+  font-weight: 800;
+  font-size: 0.96rem;
+  color: var(--navy);
+}
+
+.guide-desc {
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
 /* Footer */
 .footer {
   background: #fff;
   border-top: 1px solid var(--border);
   padding: 22px 0;
-  margin-top: 40px;
+  margin-top: 24px;
 }
 
 .footer-inner {
@@ -1243,21 +1286,97 @@ body {
     grid-template-columns: repeat(2, 1fr);
   }
   .flex-dates-bar {
-    grid-template-columns: repeat(4, 1fr);
+    display: flex;
+    overflow-x: auto;
+    gap: 8px;
+    padding-bottom: 6px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .flex-date-btn {
+    min-width: 104px;
+    flex-shrink: 0;
   }
 }
 
 @media (max-width: 640px) {
+  .container {
+    padding: 0 14px;
+  }
+  .nav-inner {
+    min-height: 58px;
+    padding: 8px 0;
+    gap: 10px;
+  }
+  .brand-sub {
+    display: none;
+  }
+  .nav-links {
+    display: none;
+  }
+  .hero {
+    padding: 28px 0 36px;
+  }
+  .hero-copy h1 {
+    font-size: 1.45rem;
+  }
+  .hero-copy p {
+    font-size: 0.92rem;
+  }
+  .country-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 6px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .country-chip {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
   .search-card {
     grid-template-columns: 1fr;
+    padding: 14px;
+  }
+  .swap-btn {
+    height: 38px;
   }
   .trip-card {
     grid-template-columns: 1fr;
+    padding: 14px 16px;
+    gap: 14px;
+  }
+  .trip-timeline {
+    gap: 10px;
+  }
+  .time-block .time-val {
+    font-size: 1.1rem;
   }
   .trip-price-col {
     border-inline-start: none;
     border-top: 1px dashed var(--border);
     padding-inline-start: 0;
-    padding-top: 14px;
+    padding-top: 12px;
+  }
+  .sort-pills {
+    width: 100%;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    padding-bottom: 4px;
+  }
+  .sort-pill {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .mode-tabs {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .mode-tab {
+    padding: 10px 12px;
+  }
+  .modal-card {
+    padding: 18px;
+  }
+  .guides-grid {
+    grid-template-columns: 1fr;
   }
 }

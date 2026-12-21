@@ -616,12 +616,14 @@ class SyncEgyptHandler(BaseAPIHandler):
         conn = get_connection()
         try:
             live_count = conn.execute("SELECT COUNT(*) FROM trips WHERE data_source = 'live'").fetchone()[0]
+            schedule_count = conn.execute("SELECT COUNT(*) FROM trips WHERE data_source = 'schedule'").fetchone()[0]
             latest = conn.execute("SELECT MAX(last_synced_at) FROM trips WHERE data_source = 'live'").fetchone()[0]
             self.write_json(
                 {
                     "auto_refresh_enabled": SYNC_STATE["auto_refresh_enabled"],
                     "interval_mins": SYNC_STATE["interval_mins"],
                     "live_trips_count": live_count,
+                    "schedule_trips_count": schedule_count,
                     "last_synced_at": SYNC_STATE["last_synced_at"] or latest,
                     "last_result": SYNC_STATE["last_result"],
                 }
@@ -669,12 +671,208 @@ class SitemapHandler(tornado.web.RequestHandler):
         urls = [
             f"  <url><loc>{base_url}/</loc><lastmod>{today}</lastmod><changefreq>daily</changefreq><priority>1.0</priority></url>"
         ]
+        for slug in EGYPT_GUIDES:
+            urls.append(
+                f"  <url><loc>{base_url}/guide/{slug}</loc><lastmod>{today}</lastmod><changefreq>weekly</changefreq><priority>0.9</priority></url>"
+            )
         for r in routes:
             urls.append(
                 f"  <url><loc>{base_url}/route/{r['origin_city_id']}-to-{r['dest_city_id']}</loc><lastmod>{today}</lastmod><changefreq>daily</changefreq><priority>0.85</priority></url>"
             )
         xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + "\n".join(urls) + "\n</urlset>\n"
         self.finish(xml)
+
+
+EGYPT_GUIDES: Dict[str, Dict[str, Any]] = {
+    "cairo-to-sharm": {
+        "origin": "cairo",
+        "dest": "sharm",
+        "title": "أرخص وأفضل طريقة للسفر من القاهرة إلى شرم الشيخ (2026)",
+        "desc": "مقارنة شاملة بين أتوبيسات Go Bus و Blue Bus و Super Jet والطيران الداخلي من القاهرة إلى شرم الشيخ بالأسعار والمواعيد ومدة الرحلة.",
+        "intro": "خط القاهرة ← شرم الشيخ من أكثر خطوط السفر طلباً في مصر. يمكنك الاختيار بين الأتوبيس الاقتصادي أو VIP (حوالي 6.5 ساعة) أو الطيران الداخلي المباشر (ساعة واحدة فقط).",
+        "tips": [
+            "إذا كنت تبحث عن أرخص سعر: رحلات الأتوبيسات الليلية من Go Bus و Super Jet توفر لك ليلة فندق.",
+            "للراحة والواي فاي: فئات Elite Plus في Go Bus و Business Prime في Blue Bus ممتازة للرحلات الطويلة.",
+            "لأسرع وصول: قارن الطيران الداخلي المباشر في مسار سكان — أحياناً يكون الفرق بسيطاً في غير مواسم الذروة.",
+            "تأكد من اختيار محطة الركوب الأقرب لك (عبد المنعم رياض / مدينة نصر / عدلي منصور / الشيخ زايد).",
+        ],
+    },
+    "cairo-to-alex": {
+        "origin": "cairo",
+        "dest": "alex",
+        "title": "قطار تالجو ولا أتوبيس من القاهرة إلى الإسكندرية؟ مقارنة الأسعار والمواعيد",
+        "desc": "دليل شامل لمقارنة قطارات سكك حديد مصر (تالجو، VIP، روسي مكيف، تهوية) مع أتوبيسات Go Bus و Super Jet من القاهرة إلى الإسكندرية.",
+        "intro": "خط القاهرة ← الإسكندرية هو الأكثر ازدحاماً يومياً. القطار السريع يقطع المسافة في ساعتين ونصف، بينما الأتوبيسات توفر محطات ركوب متعددة في القاهرة الجديدة والمهندسين والشيخ زايد.",
+        "tips": [
+            "لأرخص سعر على الإطلاق: قطارات الدرجة الثالثة التهوية والروسي المكيف من محطة رمسيس.",
+            "لأسرع وأفخم تجربة: قطار تالجو (ساعتان ونصف مباشرة إلى سيدي جابر والإسكندرية).",
+            "لو ساكن في التجمع أو المهندسين أو أكتوبر: الأتوبيس يوفر عليك مشوار الذهاب إلى رمسيس.",
+            "احجز مبكراً في عطلة نهاية الأسبوع (الخميس والجمعة) لأن المقاعد تمتليء بسرعة.",
+        ],
+    },
+    "cairo-to-hurghada": {
+        "origin": "cairo",
+        "dest": "hurghada",
+        "title": "دليلك الكامل للسفر من القاهرة إلى الغردقة: أتوبيس ولا طيران؟",
+        "desc": "قارن أسعار ومواعيد أتوبيسات Go Bus و Blue Bus و Super Jet و High Bus مع الطيران الداخلي من القاهرة إلى الغردقة.",
+        "intro": "تستغرق رحلة الأتوبيس من القاهرة إلى الغردقة حوالي 5.5 إلى 6 ساعات عبر طريق الزعفرانة – رأس غارب، بينما تستغرق الطائرة ساعة واحدة فقط.",
+        "tips": [
+            "الأتوبيسات الليلية ممتازة للوصول صباحاً والاستفادة من أول يوم في إجازتك.",
+            "قارن بين محطات النزول في الغردقة (السقالة، الدهار، الممشى السياحي) لتكون قريبة من فندقك.",
+            "إذا كنت مسافراً مع عائلة أو أمتعة كثيرة، تحقق من سياسة الأمتعة قبل المقارنة مع الطيران الاقتصادي.",
+        ],
+    },
+    "cairo-to-luxor-aswan": {
+        "origin": "cairo",
+        "dest": "luxor",
+        "title": "السفر من القاهرة إلى الأقصر وأسوان: قطار تالجو ولا نوم أبيلا ولا أتوبيس ولا طيران؟",
+        "desc": "مقارنة عملية بين قطارات سكك حديد مصر وقطار النوم أبيلا وأتوبيسات Go Bus و Super Jet والطيران الداخلي لرحلات الصعيد.",
+        "intro": "المسافة الطويلة إلى الأقصر وأسوان تجعل اختيار الوسيلة المناسبة فرقاً كبيراً في الوقت والراحة. يجمع لك مسار سكان كل الخيارات في شاشة واحدة.",
+        "tips": [
+            "أفضل توازن بين الراحة والسعر: قطارات تالجو وVIP المسائية (تنام في الطريق وتصل صباحاً).",
+            "للتجربة الفاخرة الشاملة: قطار النوم أبيلا يوفر كابينة خاصة مع عشاء وإفطار.",
+            "لأسرع وصول: الطيران الداخلي المباشر يختصر 10 ساعات إلى ساعة واحدة فقط.",
+            "لأقل تكلفة: قطارات الدرجة الثالثة المكيف والتهوية أو الأتوبيسات الاقتصادية.",
+        ],
+    },
+}
+
+
+class GuideSEOHandler(tornado.web.RequestHandler):
+    """Arabic educational travel guide page for high-intent SEO queries."""
+
+    def get(self, slug: str):
+        guide = EGYPT_GUIDES.get(slug)
+        if not guide:
+            self.set_status(404)
+            self.finish("Guide not found")
+            return
+
+        self.set_header("Content-Type", "text/html; charset=utf-8")
+        conn = get_connection()
+        try:
+            stats = conn.execute(
+                """
+                SELECT mode, COUNT(*) AS cnt, MIN(price) AS min_p, MIN(duration_mins) AS min_d
+                FROM trips
+                WHERE origin_city_id = ? AND dest_city_id = ?
+                GROUP BY mode
+                """,
+                (guide["origin"], guide["dest"]),
+            ).fetchall()
+            c1 = conn.execute("SELECT name_ar FROM cities WHERE id = ?", (guide["origin"],)).fetchone()
+            c2 = conn.execute("SELECT name_ar FROM cities WHERE id = ?", (guide["dest"],)).fetchone()
+        finally:
+            conn.close()
+
+        o_ar = c1["name_ar"] if c1 else guide["origin"]
+        d_ar = c2["name_ar"] if c2 else guide["dest"]
+        mode_names = {"bus": "🚌 أتوبيسات", "train": "🚆 قطارات", "flight": "✈️ طيران داخلي"}
+        rows_html = "".join(
+            f"<tr><td>{mode_names.get(r['mode'], r['mode'])}</td><td>{r['cnt']} رحلة</td><td>يبدأ من <strong>{int(round(r['min_p']))} ج.م</strong></td><td>حوالي {int(r['min_d']) // 60} س {int(r['min_d']) % 60} د</td></tr>"
+            for r in stats
+            if r["min_p"]
+        )
+        tips_html = "".join(f"<li>{tip}</li>" for tip in guide["tips"])
+        other_guides = "".join(
+            f'<a class="guide-card" href="/guide/{s}"><div class="guide-title">{g["title"]}</div></a>'
+            for s, g in EGYPT_GUIDES.items()
+            if s != slug
+        )
+        base_url = f"{self.request.protocol}://{self.request.host}"
+        canonical = f"{base_url}/guide/{slug}"
+        route_url = f"/route/{guide['origin']}-to-{guide['dest']}"
+        faq_ld = json.dumps(
+            {
+                "@context": "https://schema.org",
+                "@type": "FAQPage",
+                "mainEntity": [
+                    {
+                        "@type": "Question",
+                        "name": f"ما هي أرخص وسيلة للسفر من {o_ar} إلى {d_ar}؟",
+                        "acceptedAnswer": {
+                            "@type": "Answer",
+                            "text": f"قارن أحدث أسعار الأتوبيسات والقطارات والطيران الداخلي من {o_ar} إلى {d_ar} مباشرة على مسار سكان للوصول إلى أرخص تذكرة متاحة.",
+                        },
+                    }
+                ],
+            },
+            ensure_ascii=False,
+        )
+
+        html = f"""<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{guide['title']} | مسار سكان</title>
+  <meta name="description" content="{guide['desc']}" />
+  <link rel="canonical" href="{canonical}" />
+  <meta property="og:title" content="{guide['title']}" />
+  <meta property="og:description" content="{guide['desc']}" />
+  <script type="application/ld+json">{faq_ld}</script>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a class="brand" href="/" style="text-decoration:none;color:#fff">
+        <div class="brand-icon">🧭</div>
+        <div class="brand-text">
+          <span class="brand-name">مسار سكان</span>
+          <span class="brand-sub">مقارنة المواصلات بين المدن</span>
+        </div>
+      </a>
+      <a href="{route_url}" class="pill-btn" style="text-decoration:none">قارن الأسعار الآن ←</a>
+    </div>
+  </header>
+
+  <main class="container page-section" style="max-width:860px">
+    <div class="panel-card" style="padding:28px">
+      <span class="badge-pill">دليل السفر • مصر</span>
+      <h1 style="margin:10px 0 12px;font-size:clamp(1.4rem,3vw,2rem);line-height:1.35">{guide['title']}</h1>
+      <p style="font-size:1.02rem;color:#334155;margin-bottom:22px">{guide['intro']}</p>
+
+      <h2 style="font-size:1.15rem;margin-bottom:10px">ملخص الأسعار والأوقات الحالية ({o_ar} ← {d_ar})</h2>
+      <div style="overflow-x:auto;margin-bottom:22px">
+        <table style="width:100%;border-collapse:collapse;font-size:0.94rem">
+          <thead>
+            <tr style="background:#f1f5f9;text-align:right">
+              <th style="padding:10px 12px;border-bottom:1px solid var(--border)">الوسيلة</th>
+              <th style="padding:10px 12px;border-bottom:1px solid var(--border)">الرحلات المتاحة</th>
+              <th style="padding:10px 12px;border-bottom:1px solid var(--border)">أقل سعر</th>
+              <th style="padding:10px 12px;border-bottom:1px solid var(--border)">أقل مدة</th>
+            </tr>
+          </thead>
+          <tbody>{rows_html}</tbody>
+        </table>
+      </div>
+
+      <a href="{route_url}" class="btn-primary" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none;margin-bottom:24px">
+        قارن كل رحلات {o_ar} إلى {d_ar} الآن ←
+      </a>
+
+      <h2 style="font-size:1.15rem;margin-bottom:10px">نصائح عملية قبل الحجز</h2>
+      <ul style="padding-inline-start:20px;color:#334155;display:flex;flex-direction:column;gap:8px;margin-bottom:24px">
+        {tips_html}
+      </ul>
+
+      <div style="border-top:1px solid var(--border);padding-top:18px">
+        <h3 style="margin:0 0 12px;font-size:1rem">أدلة سفر أخرى في مصر</h3>
+        <div class="guides-grid">{other_guides}</div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div><strong>مسار سكان | MasarScan</strong> — مقارنة المواصلات بين المدن مجاناً.</div>
+      <div class="muted">© 2026 MasarScan</div>
+    </div>
+  </footer>
+</body>
+</html>"""
+        self.finish(html)
 
 
 class RouteSEOHandler(tornado.web.RequestHandler):
@@ -799,6 +997,7 @@ def make_app() -> tornado.web.Application:
             (r"/robots\.txt", RobotsHandler),
             (r"/sitemap\.xml", SitemapHandler),
             (r"/admin", AdminPageHandler),
+            (r"/guide/([a-z0-9-]+)", GuideSEOHandler),
             (r"/route/([a-z0-9_]+)-to-([a-z0-9_]+)", RouteSEOHandler),
             (r"/static/(.*)", tornado.web.StaticFileHandler, {"path": str(FRONTEND_DIR)}),
             (r"/", IndexHandler),
