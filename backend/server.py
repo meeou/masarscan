@@ -685,6 +685,121 @@ class SyncEgyptHandler(BaseAPIHandler):
         self.write_json(result, status=200)
 
 
+class RobotsHandler(tornado.web.RequestHandler):
+    def get(self):
+        self.set_header("Content-Type", "text/plain; charset=utf-8")
+        base_url = f"{self.request.protocol}://{self.request.host}"
+        self.finish(f"User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: {base_url}/sitemap.xml\n")
+
+
+class SitemapHandler(tornado.web.RequestHandler):
+    def get(self):
+        self.set_header("Content-Type", "application/xml; charset=utf-8")
+        base_url = f"{self.request.protocol}://{self.request.host}"
+        today = datetime.date.today().isoformat()
+        conn = get_connection()
+        try:
+            routes = conn.execute(
+                "SELECT DISTINCT origin_city_id, dest_city_id FROM trips ORDER BY origin_city_id, dest_city_id"
+            ).fetchall()
+        finally:
+            conn.close()
+
+        urls = [
+            f"  <url><loc>{base_url}/</loc><lastmod>{today}</lastmod><changefreq>daily</changefreq><priority>1.0</priority></url>"
+        ]
+        for r in routes:
+            urls.append(
+                f"  <url><loc>{base_url}/route/{r['origin_city_id']}-to-{r['dest_city_id']}</loc><lastmod>{today}</lastmod><changefreq>daily</changefreq><priority>0.85</priority></url>"
+            )
+        xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + "\n".join(urls) + "\n</urlset>\n"
+        self.finish(xml)
+
+
+class RouteSEOHandler(tornado.web.RequestHandler):
+    """Server-rendered SEO landing page for /route/<origin>-to-<dest>."""
+
+    def get(self, origin_id: str, dest_id: str):
+        self.set_header("Content-Type", "text/html; charset=utf-8")
+        html = (FRONTEND_DIR / "index.html").read_text(encoding="utf-8")
+        conn = get_connection()
+        try:
+            c1 = conn.execute("SELECT * FROM cities WHERE id = ?", (origin_id,)).fetchone()
+            c2 = conn.execute("SELECT * FROM cities WHERE id = ?", (dest_id,)).fetchone()
+            stats = conn.execute(
+                """
+                SELECT COUNT(*) AS cnt, MIN(price) AS min_p, MIN(duration_mins) AS min_d, currency
+                FROM trips WHERE origin_city_id = ? AND dest_city_id = ?
+                """,
+                (origin_id, dest_id),
+            ).fetchone()
+        finally:
+            conn.close()
+
+        if c1 and c2:
+            o_ar, d_ar = c1["name_ar"], c2["name_ar"]
+            o_en, d_en = c1["name_en"], c2["name_en"]
+            cnt = stats["cnt"] if stats and stats["cnt"] else 0
+            min_p = int(round(stats["min_p"])) if stats and stats["min_p"] else None
+            curr = (stats["currency"] if stats and stats["currency"] else c1["currency"]) or "EGP"
+            price_txt = f"تبدأ من {min_p} {curr}" if min_p else "بأفضل الأسعار"
+            title = f"مواعيد وأسعار مواصلات {o_ar} إلى {d_ar} ({price_txt}) | مسار سكان"
+            desc = f"قارن {cnt} رحلة يومية من {o_ar} إلى {d_ar} ({o_en} to {d_en}) — أتوبيسات Go Bus و Blue Bus و Super Jet وقطارات سكك حديد مصر والطيران الداخلي {price_txt}."
+            base_url = f"{self.request.protocol}://{self.request.host}"
+            canonical = f"{base_url}/route/{origin_id}-to-{dest_id}"
+
+            faq_ld = json.dumps(
+                {
+                    "@context": "https://schema.org",
+                    "@type": "FAQPage",
+                    "mainEntity": [
+                        {
+                            "@type": "Question",
+                            "name": f"كم سعر تذكرة السفر من {o_ar} إلى {d_ar}؟",
+                            "acceptedAnswer": {
+                                "@type": "Answer",
+                                "text": f"تبدأ أسعار التذاكر من {o_ar} إلى {d_ar} من {min_p} {curr} عبر {cnt} رحلة متاحة للمقارنة على مسار سكان."
+                                if min_p
+                                else f"يمكنك مقارنة أحدث أسعار الأتوبيسات والقطارات من {o_ar} إلى {d_ar} مباشرة على مسار سكان.",
+                            },
+                        },
+                        {
+                            "@type": "Question",
+                            "name": f"ما هي وسائل المواصلات المتاحة من {o_ar} إلى {d_ar}؟",
+                            "acceptedAnswer": {
+                                "@type": "Answer",
+                                "text": f"يتوفر على خط {o_ar} - {d_ar} رحلات أتوبيسات (مثل Go Bus و Blue Bus و Super Jet) وقطارات سكك حديد مصر وطيران داخلي حسب الخط.",
+                            },
+                        },
+                    ],
+                },
+                ensure_ascii=False,
+            )
+
+            seo_head = (
+                f"<title>{title}</title>\n"
+                f'  <meta name="description" content="{desc}" />\n'
+                f'  <link rel="canonical" href="{canonical}" />\n'
+                f'  <meta property="og:title" content="{title}" />\n'
+                f'  <meta property="og:description" content="{desc}" />\n'
+                f'  <meta property="og:url" content="{canonical}" />\n'
+                f'  <script type="application/ld+json">{faq_ld}</script>\n'
+                f'  <script>window.__INITIAL_ROUTE__ = {{from: "{origin_id}", to: "{dest_id}"}};</script>'
+            )
+            html = html.replace(
+                "<title>مسار سكان | MasarScan — محرك مقارنة مواصلات السفر بين المدن</title>",
+                seo_head,
+                1,
+            )
+            html = html.replace(
+                'data-i18n="heroTitle">قارن كل الأتوبيسات والقطارات والطيران الداخلي في مكان واحد</h1>',
+                f'data-i18n="heroTitle">مواعيد وأسعار مواصلات {o_ar} إلى {d_ar} ({price_txt})</h1>',
+                1,
+            )
+
+        self.finish(html)
+
+
 class IndexHandler(tornado.web.RequestHandler):
     def get(self):
         self.set_header("Content-Type", "text/html; charset=utf-8")
@@ -706,6 +821,9 @@ def make_app() -> tornado.web.Application:
             (r"/api/partner/stats", PartnerStatsHandler),
             (r"/api/partner/trips", PartnerTripsHandler),
             (r"/api/partner/trips/([0-9]+)", PartnerTripDetailHandler),
+            (r"/robots\.txt", RobotsHandler),
+            (r"/sitemap\.xml", SitemapHandler),
+            (r"/route/([a-z0-9_]+)-to-([a-z0-9_]+)", RouteSEOHandler),
             (r"/static/(.*)", tornado.web.StaticFileHandler, {"path": str(FRONTEND_DIR)}),
             (r"/", IndexHandler),
         ],

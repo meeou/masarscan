@@ -276,19 +276,20 @@ async function loadPopularRoutes() {
       const toName = state.lang === "ar" ? r.dest_ar : r.dest_en;
       const arrow = state.lang === "ar" ? "←" : "→";
       return `
-        <div class="popular-card" data-from="${r.origin_city_id}" data-to="${r.dest_city_id}">
+        <a class="popular-card" href="/route/${r.origin_city_id}-to-${r.dest_city_id}" data-from="${r.origin_city_id}" data-to="${r.dest_city_id}" style="text-decoration:none;color:inherit">
           <div class="popular-route-name">${fromName} ${arrow} ${toName}</div>
           <div class="popular-meta">
             <span>${r.trips_count} ${t("tripsFound")}</span>
             <span class="popular-price">${t("fromPrice")} ${formatPrice(r.min_price, r.currency)}</span>
           </div>
-        </div>
+        </a>
       `;
     })
     .join("");
 
   grid.querySelectorAll(".popular-card").forEach((card) => {
-    card.addEventListener("click", () => {
+    card.addEventListener("click", (e) => {
+      e.preventDefault();
       state.country = "ALL";
       document.querySelectorAll(".country-chip").forEach((c) => c.classList.toggle("active", c.dataset.country === "ALL"));
       state.search.from = card.dataset.from;
@@ -296,6 +297,7 @@ async function loadPopularRoutes() {
       state.search.mode = "all";
       state.search.maxPrice = null;
       state.search.selectedOperators = [];
+      window.history.pushState({}, "", `/route/${card.dataset.from}-to-${card.dataset.to}`);
       populateCitySelects();
       runSearch();
       document.getElementById("resultsSection").scrollIntoView({ behavior: "smooth" });
@@ -895,6 +897,10 @@ async function init() {
           : `Auto-refresh live every ${syncStatus.interval_mins}m (${syncStatus.live_trips_count} live trips • last sync: ${ts}) — zero booking fees.`
       }</span>`;
     }
+  }
+  if (window.__INITIAL_ROUTE__ && window.__INITIAL_ROUTE__.from && window.__INITIAL_ROUTE__.to) {
+    state.search.from = window.__INITIAL_ROUTE__.from;
+    state.search.to = window.__INITIAL_ROUTE__.to;
   }
   populateCitySelects();
   await loadPopularRoutes();
