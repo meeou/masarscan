@@ -30,9 +30,7 @@
       </div>
 
       <nav class="nav-links">
-        <button class="nav-btn active" data-view="search" data-i18n="navSearch">البحث والمقارنة</button>
-        <button class="nav-btn" data-view="analytics" data-i18n="navAnalytics">تحليلات النقرات والأرباح</button>
-        <button class="nav-btn" data-view="partner" data-i18n="navPartner">إدارة الرحلات</button>
+        <a class="nav-btn active" href="/" data-i18n="navSearch" style="text-decoration:none">البحث والمقارنة</a>
       </nav>
 
       <div class="nav-controls">
@@ -187,113 +185,6 @@
     </section>
   </main>
 
-  <!-- VIEW 2: CLICK ANALYTICS & MONETIZATION DASHBOARD -->
-  <main id="view-analytics" class="view">
-    <section class="container page-section">
-      <div class="page-head">
-        <span class="badge-pill">Skyscanner Business Model • CPC & Affiliate</span>
-        <h1 data-i18n="analyticsTitle">لوحة النقرات والأرباح والتفاوض مع الشركات</h1>
-        <p class="muted" data-i18n="analyticsSub">كل مرة مستخدم يضغط "انتقل للحجز" بيتسجل هنا كعميل مُحوّل للشركة — استخدم الأرقام دي للتعاقد على عمولة (CPC / Affiliate).</p>
-      </div>
-
-      <div id="analyticsKpis" class="kpi-grid"></div>
-
-      <div class="analytics-grid">
-        <div class="panel-card">
-          <h2 data-i18n="byOperatorTitle">التحويلات حسب شركة النقل (جاهز للتفاوض)</h2>
-          <div id="operatorAnalyticsList" class="partner-trips-list"></div>
-        </div>
-
-        <div class="panel-card">
-          <h2 data-i18n="recentClicksTitle">أحدث التحويلات لمواقع الشركات</h2>
-          <div id="recentClicksList" class="partner-trips-list"></div>
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <!-- VIEW 3: PARTNER / TRIPS MANAGEMENT -->
-  <main id="view-partner" class="view">
-    <section class="container page-section">
-      <div class="page-head" style="display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap">
-        <div>
-          <span class="badge-pill">Catalog & Live Connectors</span>
-          <h1 data-i18n="partnerTitle">إدارة الرحلات والأسعار</h1>
-          <p class="muted" data-i18n="partnerSub">أضف رحلات وأسعار محدثة لأي شركة نقل لتظهر فوراً في نتائج المقارنة.</p>
-        </div>
-        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
-          <button id="syncEgyptBtn" class="btn-primary">🔄 سحب الأسعار الحقيقية لايف (مصر)</button>
-          <span id="syncFeedback" class="small-feedback"></span>
-        </div>
-      </div>
-
-      <div id="partnerKpis" class="kpi-grid"></div>
-
-      <div class="partner-layout">
-        <div class="panel-card">
-          <h2 data-i18n="addTripTitle">إضافة رحلة جديدة</h2>
-          <form id="addTripForm" class="stack-form">
-            <div class="form-row">
-              <label data-i18n="opField">شركة النقل</label>
-              <select id="pOperator" required></select>
-            </div>
-            <div class="form-grid-2">
-              <div class="form-row">
-                <label data-i18n="fromLabel">من</label>
-                <select id="pOrigin" required></select>
-              </div>
-              <div class="form-row">
-                <label data-i18n="toLabel">إلى</label>
-                <select id="pDest" required></select>
-              </div>
-            </div>
-            <div class="form-grid-3">
-              <div class="form-row">
-                <label data-i18n="depTime">وقت المغادرة</label>
-                <input type="time" id="pDep" value="09:00" required />
-              </div>
-              <div class="form-row">
-                <label data-i18n="arrTime">وقت الوصول</label>
-                <input type="time" id="pArr" value="15:00" required />
-              </div>
-              <div class="form-row">
-                <label data-i18n="durMins">المدة (دقيقة)</label>
-                <input type="number" id="pDuration" value="360" min="30" required />
-              </div>
-            </div>
-            <div class="form-grid-2">
-              <div class="form-row">
-                <label data-i18n="priceField">السعر</label>
-                <input type="number" id="pPrice" value="350" min="10" required />
-              </div>
-              <div class="form-row">
-                <label data-i18n="seatsField">عدد المقاعد المتاحة</label>
-                <input type="number" id="pSeats" value="30" min="1" required />
-              </div>
-            </div>
-            <div class="form-grid-2">
-              <div class="form-row">
-                <label data-i18n="classField">فئة الرحلة</label>
-                <input type="text" id="pClassAr" value="VIP مكيف" required />
-              </div>
-              <div class="form-row">
-                <label data-i18n="stationField">محطة الركوب</label>
-                <input type="text" id="pBoardingAr" value="المحطة الرئيسية" required />
-              </div>
-            </div>
-            <button type="submit" class="btn-primary" data-i18n="publishTripBtn">نشر الرحلة فوراً</button>
-            <div id="partnerFeedback" class="small-feedback"></div>
-          </form>
-        </div>
-
-        <div class="panel-card">
-          <h2 data-i18n="liveTripsTitle">أحدث الرحلات المنشورة</h2>
-          <div id="partnerTripsList" class="partner-trips-list"></div>
-        </div>
-      </div>
-    </section>
-  </main>
-
   <!-- SKYSCANNER-STYLE HANDOFF / REDIRECT MODAL -->
   <div id="handoffModal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-backdrop" id="modalBackdrop"></div>
@@ -308,7 +199,7 @@
       <div>
         <strong>مسار سكان | MasarScan</strong> — <span data-i18n="footerCopy">محرك مقارنة مواصلات السفر بين المدن في مصر والخليج والوطن العربي.</span>
       </div>
-      <div class="muted">MVP v1.1 • Metasearch Engine</div>
+      <div class="muted">© 2026 MasarScan</div>
     </div>
   </footer>
 

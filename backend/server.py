@@ -25,6 +25,8 @@ EXCHANGE_RATES_TO_USD = {
     "JOD": 0.71,
 }
 
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "masar2026")
+
 EST_CONVERSION_RATE = 0.10  # Industry benchmark: ~10% of high-intent metasearch clicks convert
 
 
@@ -88,7 +90,14 @@ class BaseAPIHandler(tornado.web.RequestHandler):
         self.set_header("Content-Type", "application/json; charset=utf-8")
         self.set_header("Access-Control-Allow-Origin", "*")
         self.set_header("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
-        self.set_header("Access-Control-Allow-Headers", "Content-Type")
+        self.set_header("Access-Control-Allow-Headers", "Content-Type, X-Admin-Key")
+
+    def require_admin(self) -> bool:
+        key = self.request.headers.get("X-Admin-Key", "").strip()
+        if key != ADMIN_PASSWORD:
+            self.write_json({"error": "غير مصرح — يرجى تسجيل الدخول كأدمن"}, status=401)
+            return False
+        return True
 
     def options(self, *args, **kwargs):
         self.set_status(204)
@@ -423,10 +432,22 @@ class OutboundClickHandler(BaseAPIHandler):
             conn.close()
 
 
+class AdminLoginHandler(BaseAPIHandler):
+    def post(self):
+        data = self.parse_json_body()
+        pwd = (data.get("password") or "").strip()
+        if pwd == ADMIN_PASSWORD:
+            self.write_json({"status": "ok"})
+        else:
+            self.write_json({"error": "كلمة المرور غير صحيحة"}, status=401)
+
+
 class AnalyticsHandler(BaseAPIHandler):
     """Founder & Partner Pitch Dashboard: click referrals & estimated CPC/Affiliate revenue."""
 
     def get(self):
+        if not self.require_admin():
+            return
         conn = get_connection()
         try:
             totals = conn.execute(
@@ -526,6 +547,8 @@ class PriceAlertsHandler(BaseAPIHandler):
 
 class PartnerStatsHandler(BaseAPIHandler):
     def get(self):
+        if not self.require_admin():
+            return
         conn = get_connection()
         try:
             trips_count = conn.execute("SELECT COUNT(*) FROM trips").fetchone()[0]
@@ -564,6 +587,8 @@ class PartnerStatsHandler(BaseAPIHandler):
 
 class PartnerTripsHandler(BaseAPIHandler):
     def post(self):
+        if not self.require_admin():
+            return
         data = self.parse_json_body()
         required = ["operator_id", "origin_city_id", "dest_city_id", "departure_time", "arrival_time", "duration_mins", "price"]
         for field in required:
@@ -624,6 +649,8 @@ class PartnerTripsHandler(BaseAPIHandler):
 
 class PartnerTripDetailHandler(BaseAPIHandler):
     def delete(self, trip_id: str):
+        if not self.require_admin():
+            return
         conn = get_connection()
         try:
             cur = conn.execute("DELETE FROM trips WHERE id = ?", (int(trip_id),))
@@ -677,6 +704,8 @@ class SyncEgyptHandler(BaseAPIHandler):
             conn.close()
 
     def post(self):
+        if not self.require_admin():
+            return
         data = self.parse_json_body()
         travel_date = (data.get("date") or "").strip() or None
         result = sync_egypt_live(travel_date)
@@ -689,7 +718,7 @@ class RobotsHandler(tornado.web.RequestHandler):
     def get(self):
         self.set_header("Content-Type", "text/plain; charset=utf-8")
         base_url = f"{self.request.protocol}://{self.request.host}"
-        self.finish(f"User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: {base_url}/sitemap.xml\n")
+        self.finish(f"User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nSitemap: {base_url}/sitemap.xml\n")
 
 
 class SitemapHandler(tornado.web.RequestHandler):
@@ -800,6 +829,14 @@ class RouteSEOHandler(tornado.web.RequestHandler):
         self.finish(html)
 
 
+class AdminPageHandler(tornado.web.RequestHandler):
+    def get(self):
+        self.set_header("Content-Type", "text/html; charset=utf-8")
+        self.set_header("X-Robots-Tag", "noindex, nofollow")
+        admin_path = FRONTEND_DIR / "admin.html"
+        self.finish(admin_path.read_text(encoding="utf-8"))
+
+
 class IndexHandler(tornado.web.RequestHandler):
     def get(self):
         self.set_header("Content-Type", "text/html; charset=utf-8")
@@ -814,6 +851,7 @@ def make_app() -> tornado.web.Application:
             (r"/api/operators", OperatorsHandler),
             (r"/api/popular-routes", PopularRoutesHandler),
             (r"/api/trips/search", SearchTripsHandler),
+            (r"/api/admin/login", AdminLoginHandler),
             (r"/api/clicks", OutboundClickHandler),
             (r"/api/analytics", AnalyticsHandler),
             (r"/api/alerts", PriceAlertsHandler),
@@ -823,6 +861,7 @@ def make_app() -> tornado.web.Application:
             (r"/api/partner/trips/([0-9]+)", PartnerTripDetailHandler),
             (r"/robots\.txt", RobotsHandler),
             (r"/sitemap\.xml", SitemapHandler),
+            (r"/admin", AdminPageHandler),
             (r"/route/([a-z0-9_]+)-to-([a-z0-9_]+)", RouteSEOHandler),
             (r"/static/(.*)", tornado.web.StaticFileHandler, {"path": str(FRONTEND_DIR)}),
             (r"/", IndexHandler),

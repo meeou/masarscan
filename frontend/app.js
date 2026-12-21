@@ -545,25 +545,16 @@ async function handleOutboundRedirect(trip) {
       </div>
     </div>
 
-    <div style="font-size:0.8rem;font-weight:700;color:var(--success);margin-bottom:4px">
-      ✅ ${state.lang === "ar" ? `تم تسجيل النقرة (#${clickData.click_id}) في لوحة التحليلات بكود تتبع مسار:` : `Referral click (#${clickData.click_id}) logged with Masar tracking tag:`}
+    <div style="font-size:0.86rem;color:var(--success);font-weight:700;margin-bottom:12px">
+      ✓ ${state.lang === "ar" ? "بدون أي رسوم إضافية من مسار سكان — ادفع مباشرة للشركة الناقلة." : "Zero extra fees from MasarScan — pay the operator directly."}
     </div>
-    <div class="tracked-url-box">${clickData.target_url}</div>
 
     <div style="display:flex;gap:10px;margin-top:14px">
       <a href="${clickData.target_url}" target="_blank" rel="noopener noreferrer" class="btn-primary" style="flex:1;display:grid;place-items:center;text-decoration:none">
-        ${state.lang === "ar" ? `افتح موقع ${opName} الآن ↗` : `Open ${opName} Website ↗`}
+        ${state.lang === "ar" ? `افتح موقع ${opName} لإتمام الحجز ↗` : `Continue to ${opName} Website ↗`}
       </a>
-      <button type="button" class="btn-outline" style="width:auto" id="viewAnalyticsShortcut">
-        📊 ${state.lang === "ar" ? "لوحة النقرات" : "Analytics"}
-      </button>
     </div>
   `;
-
-  document.getElementById("viewAnalyticsShortcut").addEventListener("click", () => {
-    closeModal();
-    switchView("analytics");
-  });
 
   modal.classList.remove("hidden");
 }
@@ -712,10 +703,7 @@ function switchView(viewName) {
 async function init() {
   document.getElementById("dateInput").value = state.search.date;
 
-  document.querySelectorAll(".nav-btn").forEach((btn) => {
-    btn.addEventListener("click", () => switchView(btn.dataset.view));
-  });
-  document.getElementById("brandHome").addEventListener("click", () => switchView("search"));
+  document.getElementById("brandHome").addEventListener("click", () => { window.location.href = "/"; });
 
   document.getElementById("langToggle").addEventListener("click", () => {
     state.lang = state.lang === "ar" ? "en" : "ar";
@@ -827,7 +815,8 @@ async function init() {
     }
   });
 
-  document.getElementById("addTripForm").addEventListener("submit", async (e) => {
+  const addTripForm = document.getElementById("addTripForm");
+  if (addTripForm) addTripForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const fb = document.getElementById("partnerFeedback");
     try {
@@ -858,7 +847,8 @@ async function init() {
     }
   });
 
-  document.getElementById("syncEgyptBtn").addEventListener("click", async () => {
+  const syncBtn = document.getElementById("syncEgyptBtn");
+  if (syncBtn) syncBtn.addEventListener("click", async () => {
     const btn = document.getElementById("syncEgyptBtn");
     const fb = document.getElementById("syncFeedback");
     btn.disabled = true;

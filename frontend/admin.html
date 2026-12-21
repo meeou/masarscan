@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>لوحة تحكم الأدمن | MasarScan Admin</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="container nav-inner">
+      <div class="brand" onclick="location.href='/'">
+        <div class="brand-icon">🔒</div>
+        <div class="brand-text">
+          <span class="brand-name">مسار سكان — لوحة الأدمن</span>
+          <span class="brand-sub">خاصة بإدارة المنصة فقط</span>
+        </div>
+      </div>
+      <div class="nav-controls">
+        <a href="/" class="pill-btn" style="text-decoration:none">← العودة للموقع</a>
+        <button id="logoutBtn" class="pill-btn hidden">تسجيل خروج</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- LOGIN GATE -->
+  <section id="loginGate" class="container page-section" style="max-width:440px;margin-top:40px">
+    <div class="panel-card">
+      <h2 style="margin-top:0">تسجيل دخول الأدمن</h2>
+      <p class="muted">أدخل كلمة مرور لوحة التحكم للوصول إلى تحليلات النقرات والأرباح وإدارة الرحلات.</p>
+      <form id="adminLoginForm" class="stack-form">
+        <div class="form-row">
+          <label>كلمة المرور</label>
+          <input type="password" id="adminPassword" required placeholder="أدخل كلمة المرور..." />
+        </div>
+        <button type="submit" class="btn-primary">دخول للوحة التحكم</button>
+        <div id="loginError" class="small-feedback" style="color:var(--danger)"></div>
+      </form>
+    </div>
+  </section>
+
+  <!-- ADMIN DASHBOARD CONTENT -->
+  <main id="adminApp" class="container page-section hidden">
+    <div class="page-head" style="display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap">
+      <div>
+        <span class="badge-pill">Private Admin Dashboard</span>
+        <h1>تحليلات النقرات والأرباح وإدارة الرحلات</h1>
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
+        <button id="syncBtn" class="btn-primary">🔄 سحب الأسعار الحقيقية لايف الآن</button>
+        <span id="syncFeedback" class="small-feedback"></span>
+      </div>
+    </div>
+
+    <div id="analyticsKpis" class="kpi-grid"></div>
+
+    <div class="analytics-grid" style="margin-bottom:28px">
+      <div class="panel-card">
+        <h2>التحويلات حسب الشركة (رسائل التفاوض)</h2>
+        <div id="operatorAnalyticsList" class="partner-trips-list"></div>
+      </div>
+      <div class="panel-card">
+        <h2>أحدث التحويلات لمواقع الشركات</h2>
+        <div id="recentClicksList" class="partner-trips-list"></div>
+      </div>
+    </div>
+
+    <div class="partner-layout">
+      <div class="panel-card">
+        <h2>إضافة رحلة جديدة</h2>
+        <form id="addTripForm" class="stack-form">
+          <div class="form-row"><label>شركة النقل</label><select id="pOperator" required></select></div>
+          <div class="form-grid-2">
+            <div class="form-row"><label>من</label><select id="pOrigin" required></select></div>
+            <div class="form-row"><label>إلى</label><select id="pDest" required></select></div>
+          </div>
+          <div class="form-grid-3">
+            <div class="form-row"><label>المغادرة</label><input type="time" id="pDep" value="09:00" required /></div>
+            <div class="form-row"><label>الوصول</label><input type="time" id="pArr" value="15:00" required /></div>
+            <div class="form-row"><label>المدة (دقيقة)</label><input type="number" id="pDuration" value="360" min="30" required /></div>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-row"><label>السعر</label><input type="number" id="pPrice" value="350" min="10" required /></div>
+            <div class="form-row"><label>المقاعد</label><input type="number" id="pSeats" value="30" min="1" required /></div>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-row"><label>فئة الرحلة</label><input type="text" id="pClassAr" value="VIP مكيف" required /></div>
+            <div class="form-row"><label>محطة الركوب</label><input type="text" id="pBoardingAr" value="المحطة الرئيسية" required /></div>
+          </div>
+          <button type="submit" class="btn-primary">نشر الرحلة فوراً</button>
+          <div id="partnerFeedback" class="small-feedback"></div>
+        </form>
+      </div>
+
+      <div class="panel-card">
+        <h2>أحدث الرحلات المنشورة</h2>
+        <div id="partnerTripsList" class="partner-trips-list"></div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    let adminKey = sessionStorage.getItem("masarscan_admin_key") || "";
+
+    async function adminApi(path, opts = {}) {
+      const res = await fetch(path, {
+        ...opts,
+        headers: {
+          "Content-Type": "application/json",
+          "X-Admin-Key": adminKey,
+          ...(opts.headers || {}),
+        },
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Request failed");
+      return data;
+    }
+
+    async function loadDashboard() {
+      const [an, ps, opsRes, citiesRes] = await Promise.all([
+        adminApi("/api/analytics"),
+        adminApi("/api/partner/stats"),
+        fetch("/api/operators").then((r) => r.json()),
+        fetch("/api/cities").then((r) => r.json()),
+      ]);
+
+      const s = an.summary;
+      document.getElementById("analyticsKpis").innerHTML = `
+        <div class="kpi-card"><div class="kpi-label">إجمالي التحويلات (Clicks)</div><div class="kpi-val">${s.total_clicks}</div></div>
+        <div class="kpi-card"><div class="kpi-label">المسافرين المُحوّلين</div><div class="kpi-val">${s.total_passengers}</div></div>
+        <div class="kpi-card"><div class="kpi-label">أرباح الـ CPC المتوقعة</div><div class="kpi-val" style="color:var(--primary)">$${s.total_cpc_usd.toFixed(2)}</div></div>
+        <div class="kpi-card"><div class="kpi-label">أرباح الـ Affiliate المتوقعة</div><div class="kpi-val" style="color:var(--success)">$${s.total_affiliate_usd.toFixed(2)}</div></div>
+        <div class="kpi-card"><div class="kpi-label">الرحلات النشطة</div><div class="kpi-val">${ps.stats.trips_count}</div></div>
+      `;
+
+      const opList = document.getElementById("operatorAnalyticsList");
+      opList.innerHTML = an.by_operator.length
+        ? an.by_operator.map((op) => `
+          <div class="partner-trip-row">
+            <div style="display:flex;align-items:center;gap:10px">
+              <div class="op-avatar" style="background:${op.logo_color}">${op.logo_initials}</div>
+              <div>
+                <strong>${op.name_ar}</strong> — <span style="color:var(--primary);font-weight:800">${op.clicks} نقرة</span>
+                <div class="muted">CPC: $${op.est_cpc_usd.toFixed(2)} • Affiliate (${op.affiliate_pct}%): $${op.est_affiliate_usd.toFixed(2)}</div>
+              </div>
+            </div>
+            <button class="btn-copy-sm" onclick="copyPitch('${op.name_ar}', ${op.clicks}, ${op.passengers}, ${op.affiliate_pct}, this)">📋 نسخ رسالة التفاوض</button>
+          </div>`).join("")
+        : '<div class="empty-state">لا توجد نقرات تحويل مسجلة بعد.</div>';
+
+      document.getElementById("recentClicksList").innerHTML = an.recent_clicks.length
+        ? an.recent_clicks.map((c) => `
+          <div class="partner-trip-row">
+            <div><strong>${c.operator_ar}</strong> — ${c.origin_ar} → ${c.dest_ar}
+              <div class="muted">${c.travel_date} • ${Math.round(c.quoted_price)} ${c.currency} • ${c.created_at.replace("T"," ")}</div>
+            </div>
+            <span class="badge badge-cheapest">+$${Number(c.est_cpc_usd).toFixed(2)}</span>
+          </div>`).join("")
+        : '<div class="empty-state">لا توجد تحويلات بعد.</div>';
+
+      document.getElementById("pOperator").innerHTML = opsRes.operators
+        .map((o) => `<option value="${o.id}">${o.name_ar} (${o.country_code})</option>`).join("");
+      const cOpts = citiesRes.cities.map((c) => `<option value="${c.id}">${c.name_ar} (${c.country_ar})</option>`).join("");
+      document.getElementById("pOrigin").innerHTML = cOpts;
+      document.getElementById("pDest").innerHTML = cOpts;
+      document.getElementById("pOrigin").value = "cairo";
+      document.getElementById("pDest").value = "sharm";
+
+      document.getElementById("partnerTripsList").innerHTML = ps.trips.map((tr) => `
+        <div class="partner-trip-row">
+          <div><strong>${tr.operator_ar}</strong> — ${tr.origin_ar} → ${tr.dest_ar}
+            <div class="muted">${tr.departure_time} - ${tr.arrival_time} • ${Math.round(tr.price)} ${tr.currency}</div>
+          </div>
+          <button class="btn-danger-sm" onclick="deleteTrip(${tr.id})">حذف</button>
+        </div>`).join("");
+    }
+
+    window.copyPitch = async (name, clicks, pax, pct, btn) => {
+      const msg = `مرحباً فريق التسويق في ${name}،\nنحن منصة "مسار سكان" (MasarScan) لمقارنة مواصلات السفر بين المدن. قمنا بتحويل ${clicks} عميل مهتم بالحجز (${pax} مسافر) إلى موقعكم عبر utm_source=masarscan.\nنرغب في تفعيل شراكة Affiliate / CPC رسمية (بعمولة مقترحة ${pct}%).`;
+      await navigator.clipboard.writeText(msg);
+      btn.textContent = "✅ تم النسخ";
+      setTimeout(() => (btn.textContent = "📋 نسخ رسالة التفاوض"), 2000);
+    };
+
+    window.deleteTrip = async (id) => {
+      await adminApi(`/api/partner/trips/${id}`, { method: "DELETE" });
+      loadDashboard();
+    };
+
+    async function showAdmin() {
+      document.getElementById("loginGate").classList.add("hidden");
+      document.getElementById("adminApp").classList.remove("hidden");
+      document.getElementById("logoutBtn").classList.remove("hidden");
+      await loadDashboard();
+    }
+
+    document.getElementById("adminLoginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const pwd = document.getElementById("adminPassword").value.trim();
+      try {
+        const res = await fetch("/api/admin/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ password: pwd }),
+        });
+        if (!res.ok) throw new Error("كلمة المرور غير صحيحة");
+        adminKey = pwd;
+        sessionStorage.setItem("masarscan_admin_key", pwd);
+        await showAdmin();
+      } catch (err) {
+        document.getElementById("loginError").textContent = err.message;
+      }
+    });
+
+    document.getElementById("logoutBtn").addEventListener("click", () => {
+      sessionStorage.removeItem("masarscan_admin_key");
+      location.reload();
+    });
+
+    document.getElementById("syncBtn").addEventListener("click", async () => {
+      const fb = document.getElementById("syncFeedback");
+      fb.style.color = "var(--primary)";
+      fb.textContent = "جاري سحب الرحلات الحقيقية لايف...";
+      try {
+        const res = await adminApi("/api/sync/egypt", { method: "POST", body: JSON.stringify({}) });
+        fb.style.color = "var(--success)";
+        fb.textContent = `✅ تم سحب ${res.total_synced} رحلة لايف`;
+        loadDashboard();
+      } catch (err) {
+        fb.style.color = "var(--danger)";
+        fb.textContent = err.message;
+      }
+    });
+
+    document.getElementById("addTripForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fb = document.getElementById("partnerFeedback");
+      try {
+        await adminApi("/api/partner/trips", {
+          method: "POST",
+          body: JSON.stringify({
+            operator_id: document.getElementById("pOperator").value,
+            origin_city_id: document.getElementById("pOrigin").value,
+            dest_city_id: document.getElementById("pDest").value,
+            departure_time: document.getElementById("pDep").value,
+            arrival_time: document.getElementById("pArr").value,
+            duration_mins: Number(document.getElementById("pDuration").value),
+            price: Number(document.getElementById("pPrice").value),
+            seats_available: Number(document.getElementById("pSeats").value),
+            seat_class_ar: document.getElementById("pClassAr").value.trim(),
+            seat_class_en: document.getElementById("pClassAr").value.trim(),
+            boarding_point_ar: document.getElementById("pBoardingAr").value.trim(),
+            boarding_point_en: document.getElementById("pBoardingAr").value.trim(),
+          }),
+        });
+        fb.style.color = "var(--success)";
+        fb.textContent = "✅ تم نشر الرحلة بنجاح";
+        loadDashboard();
+      } catch (err) {
+        fb.style.color = "var(--danger)";
+        fb.textContent = err.message;
+      }
+    });
+
+    if (adminKey) {
+      showAdmin().catch(() => {
+        sessionStorage.removeItem("masarscan_admin_key");
+      });
+    }
+  </script>
+</body>
+</html>
