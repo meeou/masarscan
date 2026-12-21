@@ -109,6 +109,13 @@ def fetch_laravel_bus_trips(
             soup = BeautifulSoup(resp.text, "html.parser")
             trip_inputs = soup.select("input.trip-id")
             diag["trip_inputs_found"] += len(trip_inputs)
+            if len(trip_inputs) == 0 and "sample_html" not in diag:
+                title_el = soup.find("title")
+                diag["sample_len"] = len(resp.text)
+                diag["sample_url"] = str(resp.url)[:120]
+                diag["sample_title"] = title_el.get_text(" ", strip=True)[:80] if title_el else ""
+                body_txt = " ".join(soup.get_text(" ", strip=True).split())
+                diag["sample_html"] = body_txt[:240]
             for id_input in trip_inputs:
                 ext_id = f"{operator_id}_{id_input.get('value', '').strip()}"
                 if not ext_id or ext_id in seen_ext_ids:
