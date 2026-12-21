@@ -12,6 +12,14 @@ import tornado.web
 
 from backend.connectors.sync import sync_egypt_live
 from backend.database import get_connection, row_to_dict
+from backend.persistent_store import (
+    get_analytics_payload,
+    get_counts,
+    init_persistent_store,
+    insert_outbound_click,
+    insert_price_alert,
+    storage_backend,
+)
 from backend.seed import seed_database
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -392,34 +400,24 @@ class OutboundClickHandler(BaseAPIHandler):
             est_affiliate_usd = round(total_ticket_usd * (float(row["affiliate_pct"]) / 100.0) * EST_CONVERSION_RATE, 3)
             created_at = datetime.datetime.now().isoformat(timespec="seconds")
 
-            cur = conn.execute(
-                """
-                INSERT INTO outbound_clicks (
-                    trip_id, operator_id, origin_city_id, dest_city_id,
-                    travel_date, passengers_count, quoted_price, currency,
-                    est_cpc_usd, est_affiliate_value, target_url, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    row["id"],
-                    row["operator_id"],
-                    row["origin_city_id"],
-                    row["dest_city_id"],
-                    travel_date,
-                    passengers,
-                    float(row["price"]) * passengers,
-                    row["currency"],
-                    est_cpc_usd,
-                    est_affiliate_usd,
-                    target_url,
-                    created_at,
-                ),
+            click_id = insert_outbound_click(
+                trip_id=int(row["id"]),
+                operator_id=row["operator_id"],
+                origin_city_id=row["origin_city_id"],
+                dest_city_id=row["dest_city_id"],
+                travel_date=travel_date,
+                passengers_count=passengers,
+                quoted_price=float(row["price"]) * passengers,
+                currency=row["currency"],
+                est_cpc_usd=est_cpc_usd,
+                est_affiliate_value=est_affiliate_usd,
+                target_url=target_url,
+                created_at=created_at,
             )
-            conn.commit()
 
             self.write_json(
                 {
-                    "click_id": cur.lastrowid,
+                    "click_id": click_id,
                     "operator_ar": row["operator_ar"],
                     "operator_en": row["operator_en"],
                     "target_url": target_url,
@@ -448,74 +446,7 @@ class AnalyticsHandler(BaseAPIHandler):
     def get(self):
         if not self.require_admin():
             return
-        conn = get_connection()
-        try:
-            totals = conn.execute(
-                """
-                SELECT
-                    COUNT(*) AS total_clicks,
-                    COALESCE(SUM(est_cpc_usd), 0) AS total_cpc_usd,
-                    COALESCE(SUM(est_affiliate_value), 0) AS total_affiliate_usd,
-                    COALESCE(SUM(passengers_count), 0) AS total_passengers
-                FROM outbound_clicks
-                """
-            ).fetchone()
-
-            by_operator = conn.execute(
-                """
-                SELECT
-                    o.id,
-                    o.name_ar,
-                    o.name_en,
-                    o.mode,
-                    o.country_code,
-                    o.logo_color,
-                    o.logo_initials,
-                    o.website_url,
-                    o.cpc_rate_usd,
-                    o.affiliate_pct,
-                    COUNT(oc.id) AS clicks,
-                    COALESCE(SUM(oc.passengers_count), 0) AS passengers,
-                    ROUND(COALESCE(SUM(oc.est_cpc_usd), 0), 2) AS est_cpc_usd,
-                    ROUND(COALESCE(SUM(oc.est_affiliate_value), 0), 2) AS est_affiliate_usd
-                FROM operators o
-                LEFT JOIN outbound_clicks oc ON oc.operator_id = o.id
-                GROUP BY o.id
-                HAVING clicks > 0
-                ORDER BY clicks DESC
-                """
-            ).fetchall()
-
-            recent_clicks = conn.execute(
-                """
-                SELECT
-                    oc.*,
-                    o.name_ar AS operator_ar, o.name_en AS operator_en,
-                    c1.name_ar AS origin_ar, c1.name_en AS origin_en,
-                    c2.name_ar AS dest_ar, c2.name_en AS dest_en
-                FROM outbound_clicks oc
-                JOIN operators o ON o.id = oc.operator_id
-                JOIN cities c1 ON c1.id = oc.origin_city_id
-                JOIN cities c2 ON c2.id = oc.dest_city_id
-                ORDER BY oc.id DESC
-                LIMIT 20
-                """
-            ).fetchall()
-
-            self.write_json(
-                {
-                    "summary": {
-                        "total_clicks": totals["total_clicks"],
-                        "total_passengers": totals["total_passengers"],
-                        "total_cpc_usd": round(float(totals["total_cpc_usd"]), 2),
-                        "total_affiliate_usd": round(float(totals["total_affiliate_usd"]), 2),
-                    },
-                    "by_operator": [dict(r) for r in by_operator],
-                    "recent_clicks": [dict(r) for r in recent_clicks],
-                }
-            )
-        finally:
-            conn.close()
+        self.write_json(get_analytics_payload())
 
 
 class PriceAlertsHandler(BaseAPIHandler):
@@ -530,31 +461,25 @@ class PriceAlertsHandler(BaseAPIHandler):
             self.write_json({"error": "يرجى إدخال وسيلة التواصل والخط المطلوب"}, status=400)
             return
 
-        conn = get_connection()
-        try:
-            conn.execute(
-                """
-                INSERT INTO price_alerts (origin_city_id, dest_city_id, max_price, contact, created_at)
-                VALUES (?, ?, ?, ?, ?)
-                """,
-                (origin, dest, max_price, contact, datetime.datetime.now().isoformat(timespec="seconds")),
-            )
-            conn.commit()
-            self.write_json({"status": "ok", "message": "تم تفعيل تنبيه السعر بنجاح"}, status=201)
-        finally:
-            conn.close()
+        insert_price_alert(
+            origin_city_id=origin,
+            dest_city_id=dest,
+            max_price=float(max_price) if max_price not in (None, "") else None,
+            contact=contact,
+            created_at=datetime.datetime.now().isoformat(timespec="seconds"),
+        )
+        self.write_json({"status": "ok", "message": "تم تفعيل تنبيه السعر بنجاح"}, status=201)
 
 
 class PartnerStatsHandler(BaseAPIHandler):
     def get(self):
         if not self.require_admin():
             return
+        counts = get_counts()
         conn = get_connection()
         try:
             trips_count = conn.execute("SELECT COUNT(*) FROM trips").fetchone()[0]
-            clicks_count = conn.execute("SELECT COUNT(*) FROM outbound_clicks").fetchone()[0]
             operators_count = conn.execute("SELECT COUNT(*) FROM operators").fetchone()[0]
-            alerts_count = conn.execute("SELECT COUNT(*) FROM price_alerts").fetchone()[0]
             recent_trips = conn.execute(
                 """
                 SELECT
@@ -574,9 +499,10 @@ class PartnerStatsHandler(BaseAPIHandler):
                 {
                     "stats": {
                         "trips_count": trips_count,
-                        "clicks_count": clicks_count,
+                        "clicks_count": counts["clicks_count"],
                         "operators_count": operators_count,
-                        "alerts_count": alerts_count,
+                        "alerts_count": counts["alerts_count"],
+                        "storage_backend": storage_backend(),
                     },
                     "trips": [row_to_dict(r) for r in recent_trips],
                 }
@@ -876,6 +802,11 @@ def make_app() -> tornado.web.Application:
 
 def main():
     seed_database(force=False)
+    try:
+        init_persistent_store()
+        print(f"[Store] Persistent storage backend: {storage_backend()}", flush=True)
+    except Exception as exc:
+        print(f"[Store] Warning initializing persistent store: {exc}", flush=True)
     port = int(os.environ.get("PORT", "8080"))
     host = os.environ.get("HOST", "0.0.0.0")
     app = make_app()

@@ -19,19 +19,31 @@ def sync_egypt_live(travel_date: str | None = None) -> Dict:
 
     live_trips: List[Dict] = []
     report: Dict[str, int] = {}
+    diagnostics: Dict = {}
 
     for name, fn in [
         ("gobus", fetch_gobus_live),
         ("bluebus", fetch_bluebus_live),
-        ("superjet", fetch_superjet_live),
-        ("highjet", fetch_highbus_live),
     ]:
         try:
             items = fn(target_date)
             live_trips.extend(items)
             report[name] = len(items)
-        except Exception:
+        except Exception as exc:
             report[name] = 0
+            diagnostics[name] = {"errors": [f"{type(exc).__name__}: {exc}"]}
+
+    for name, fn in [
+        ("superjet", fetch_superjet_live),
+        ("highjet", fetch_highbus_live),
+    ]:
+        try:
+            items = fn(target_date, diagnostics=diagnostics)
+            live_trips.extend(items)
+            report[name] = len(items)
+        except Exception as exc:
+            report[name] = 0
+            diagnostics[name] = {"errors": [f"{type(exc).__name__}: {exc}"]}
 
     try:
         enr_trips = get_enr_official_trips()
@@ -124,6 +136,7 @@ def sync_egypt_live(travel_date: str | None = None) -> Dict:
         "date": target_date,
         "total_synced": len(live_trips),
         "by_operator": report,
+        "diagnostics": diagnostics,
     }
 
 

@@ -126,12 +126,15 @@
       ]);
 
       const s = an.summary;
+      const isPg = an.storage_backend === "postgres";
+      const storeLabel = isPg ? "Postgres (دائم ✅)" : "SQLite (مؤقت ⚠️)";
       document.getElementById("analyticsKpis").innerHTML = `
         <div class="kpi-card"><div class="kpi-label">إجمالي التحويلات (Clicks)</div><div class="kpi-val">${s.total_clicks}</div></div>
         <div class="kpi-card"><div class="kpi-label">المسافرين المُحوّلين</div><div class="kpi-val">${s.total_passengers}</div></div>
         <div class="kpi-card"><div class="kpi-label">أرباح الـ CPC المتوقعة</div><div class="kpi-val" style="color:var(--primary)">$${s.total_cpc_usd.toFixed(2)}</div></div>
         <div class="kpi-card"><div class="kpi-label">أرباح الـ Affiliate المتوقعة</div><div class="kpi-val" style="color:var(--success)">$${s.total_affiliate_usd.toFixed(2)}</div></div>
         <div class="kpi-card"><div class="kpi-label">الرحلات النشطة</div><div class="kpi-val">${ps.stats.trips_count}</div></div>
+        <div class="kpi-card"><div class="kpi-label">قاعدة البيانات</div><div class="kpi-val" style="font-size:1.05rem">${storeLabel}</div></div>
       `;
 
       const opList = document.getElementById("operatorAnalyticsList");

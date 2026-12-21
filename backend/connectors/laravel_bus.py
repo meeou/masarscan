@@ -57,12 +57,20 @@ def add_minutes_to_time(dep_hhmm: str, mins: int) -> str:
     return f"{total // 60:02d}:{total % 60:02d}"
 
 
+BROWSER_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "ar,en-US;q=0.9,en;q=0.8",
+}
+
+
 def fetch_laravel_bus_trips(
     operator_id: str,
     base_url: str,
     trips_path: str,
     route_specs: List[Tuple[str, str, str, str, str, str]],
     travel_date: str,
+    diagnostics: Dict | None = None,
 ) -> List[Dict]:
     """
     route_specs: list of (origin_masar_id, dest_masar_id, city_from_id, station_from_id, city_to_id, station_to_id)
@@ -70,8 +78,9 @@ def fetch_laravel_bus_trips(
     results: List[Dict] = []
     seen_ext_ids = set()
     synced_at = datetime.datetime.now().isoformat(timespec="seconds")
+    diag = {"status_codes": {}, "errors": [], "rows_seen": 0, "trip_inputs_found": 0}
 
-    with httpx.Client(follow_redirects=True, timeout=15.0) as client:
+    with httpx.Client(follow_redirects=True, timeout=20.0, headers=BROWSER_HEADERS) as client:
         for origin_id, dest_id, c_from, st_from, c_to, st_to in route_specs:
             params = {
                 "tripType": "oneway",
@@ -86,19 +95,28 @@ def fetch_laravel_bus_trips(
             full_url = f"{base_url}{trips_path}?{urlencode(params)}"
             try:
                 resp = client.get(f"{base_url}{trips_path}", params=params)
+                code_key = str(resp.status_code)
+                diag["status_codes"][code_key] = diag["status_codes"].get(code_key, 0) + 1
                 if resp.status_code != 200:
+                    if len(diag["errors"]) < 3:
+                        diag["errors"].append(f"{origin_id}->{dest_id}: HTTP {resp.status_code}")
                     continue
-            except Exception:
+            except Exception as exc:
+                if len(diag["errors"]) < 3:
+                    diag["errors"].append(f"{origin_id}->{dest_id}: {type(exc).__name__}: {exc}")
                 continue
 
             soup = BeautifulSoup(resp.text, "html.parser")
-            for id_input in soup.select("input.trip-id"):
+            trip_inputs = soup.select("input.trip-id")
+            diag["trip_inputs_found"] += len(trip_inputs)
+            for id_input in trip_inputs:
                 ext_id = f"{operator_id}_{id_input.get('value', '').strip()}"
                 if not ext_id or ext_id in seen_ext_ids:
                     continue
                 row = id_input.find_parent("div", class_="row")
                 if not row:
                     continue
+                diag["rows_seen"] += 1
 
                 price_input = row.select_one("input.trip-price")
                 if not price_input or not price_input.get("value"):
@@ -153,10 +171,12 @@ def fetch_laravel_bus_trips(
                         "last_synced_at": synced_at,
                     }
                 )
+    if diagnostics is not None:
+        diagnostics[operator_id] = diag
     return results
 
 
-def fetch_superjet_live(travel_date: str) -> List[Dict]:
+def fetch_superjet_live(travel_date: str, diagnostics: Dict | None = None) -> List[Dict]:
     routes = [
         # Cairo -> Alex (Airport=1, AbdelMoneimRiad=5, AdlyMansour=188 -> MoharamBek=7)
         ("cairo", "alex", "19", "1", "20", "7"),
@@ -192,10 +212,11 @@ def fetch_superjet_live(travel_date: str) -> List[Dict]:
         trips_path="/one-way/trips",
         route_specs=routes,
         travel_date=travel_date,
+        diagnostics=diagnostics,
     )
 
 
-def fetch_highbus_live(travel_date: str) -> List[Dict]:
+def fetch_highbus_live(travel_date: str, diagnostics: Dict | None = None) -> List[Dict]:
     routes = [
         # Cairo (Ahmed Helmi=12) <-> Hurghada (16), Marsa Alam (19), Sohag (20), Aswan (26)
         ("cairo", "hurghada", "6", "12", "7", "16"),
@@ -210,4 +231,5 @@ def fetch_highbus_live(travel_date: str) -> List[Dict]:
         trips_path="/en/one-way/trips",
         route_specs=routes,
         travel_date=travel_date,
+        diagnostics=diagnostics,
     )
