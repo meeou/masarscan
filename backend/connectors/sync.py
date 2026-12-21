@@ -5,7 +5,7 @@ import datetime
 from typing import Dict, List
 
 from backend.connectors.abela import get_abela_trips
-from backend.connectors.bluebus import fetch_bluebus_live
+from backend.connectors.bluebus import fetch_bluebus_live, fetch_superjet_distribusion_live
 from backend.connectors.enr_official import get_enr_official_trips
 from backend.connectors.gobus import fetch_gobus_live
 from backend.connectors.laravel_bus import fetch_highbus_live, fetch_superjet_live
@@ -39,6 +39,11 @@ def sync_egypt_live(travel_date: str | None = None) -> Dict:
     ]:
         try:
             items = fn(target_date, diagnostics=diagnostics)
+            if name == "superjet" and len(items) == 0:
+                # Non-Egyptian servers (like Render US) get geo-redirected to Super Jet's Distribusion portal
+                fb_items = fetch_superjet_distribusion_live(target_date)
+                items = fb_items
+                diagnostics.setdefault("superjet", {})["fallback"] = f"distribusion:{len(fb_items)}"
             live_trips.extend(items)
             report[name] = len(items)
         except Exception as exc:

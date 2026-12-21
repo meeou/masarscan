@@ -1,6 +1,8 @@
 """
-Live Blue Bus Connector via Distribusion public connections endpoint
-(retailerPartnerNumber=928648, marketingCarrier=BUBS).
+Live Distribusion Connector for Egyptian intercity bus operators:
+- Blue Bus (retailerPartnerNumber=928648, booking.bluebus.com.eg)
+- Super Jet fallback for non-Egyptian servers (retailerPartnerNumber=755737, superjet.transport-ticket.com)
+
 Supports live fares, exact stations, fare classes, remaining seats, and direct deep links.
 """
 import datetime
@@ -11,7 +13,7 @@ from urllib.parse import urlencode
 import httpx
 
 # (origin_masar_id, dest_masar_id, dep_distribusion_city, arr_distribusion_city)
-BLUEBUS_ROUTES: List[Tuple[str, str, str, str]] = [
+DEFAULT_DISTRIBUSION_ROUTES: List[Tuple[str, str, str, str]] = [
     ("cairo", "hurghada", "EGCAI", "EGHRG"),
     ("hurghada", "cairo", "EGHRG", "EGCAI"),
     ("cairo", "sharm", "EGCAI", "EGSSH"),
@@ -22,16 +24,32 @@ BLUEBUS_ROUTES: List[Tuple[str, str, str, str]] = [
     ("dahab", "cairo", "EGDBB", "EGCAI"),
     ("cairo", "luxor", "EGCAI", "EGLXR"),
     ("cairo", "aswan", "EGCAI", "EGASW"),
+    ("cairo", "portsaid", "EGCAI", "EGPSD"),
+    ("portsaid", "cairo", "EGPSD", "EGCAI"),
+    ("cairo", "matrouh", "EGCAI", "EGMUH"),
+    ("cairo", "marsa_alam", "EGCAI", "EGRMF"),
 ]
 
 
-def fetch_bluebus_live(travel_date: str) -> List[Dict]:
+def fetch_distribusion_operator_live(
+    *,
+    operator_id: str,
+    retailer_partner_number: str,
+    booking_base_url: str,
+    travel_date: str,
+    routes: List[Tuple[str, str, str, str]] | None = None,
+    amenities: List[str] | None = None,
+    default_station_label: str = "Station",
+    extra_query: Dict[str, str] | None = None,
+) -> List[Dict]:
     results: List[Dict] = []
     seen = set()
     synced_at = datetime.datetime.now().isoformat(timespec="seconds")
+    route_list = routes or DEFAULT_DISTRIBUSION_ROUTES
+    amenity_json = json.dumps(amenities or ["wifi", "ac", "usb", "screen", "recline"])
 
     with httpx.Client(timeout=15.0) as client:
-        for origin_id, dest_id, dep_code, arr_code in BLUEBUS_ROUTES:
+        for origin_id, dest_id, dep_code, arr_code in route_list:
             params = {
                 "search_bounds[0][departure_location][type]": "city",
                 "search_bounds[0][departure_location][value][]": dep_code,
@@ -43,7 +61,7 @@ def fetch_bluebus_live(travel_date: str) -> List[Dict]:
                 "pax": "1",
                 "locale": "en-US",
                 "currency": "EGP",
-                "retailerPartnerNumber": "928648",
+                "retailerPartnerNumber": retailer_partner_number,
             }
             try:
                 r = client.get("https://book.api.distribusion.com/api/connections", params=params)
@@ -53,7 +71,6 @@ def fetch_bluebus_live(travel_date: str) -> List[Dict]:
             except Exception:
                 continue
 
-            # Build lookup maps from JSON:API included section
             stations_map: Dict[str, str] = {}
             fare_class_map: Dict[str, str] = {}
             segments_map: Dict[str, Dict] = {}
@@ -69,14 +86,15 @@ def fetch_bluebus_live(travel_date: str) -> List[Dict]:
                 elif itype == "segments" and iid:
                     segments_map[iid] = inc
 
-            deep_link = "https://booking.bluebus.com.eg/result?" + urlencode(
-                {
-                    "departureDate": travel_date,
-                    "pax": "1",
-                    "departureCity": dep_code,
-                    "arrivalCity": arr_code,
-                }
-            )
+            dl_params = {
+                "departureDate": travel_date,
+                "pax": "1",
+                "departureCity": dep_code,
+                "arrivalCity": arr_code,
+            }
+            if extra_query:
+                dl_params.update(extra_query)
+            deep_link = f"{booking_base_url}?" + urlencode(dl_params)
 
             for conn in payload.get("data", []):
                 attrs = conn.get("attributes") or {}
@@ -89,7 +107,7 @@ def fetch_bluebus_live(travel_date: str) -> List[Dict]:
                 if price <= 0:
                     continue
 
-                ext_id = f"bluebus_{conn.get('id')}"
+                ext_id = f"{operator_id}_{conn.get('id')}"
                 if ext_id in seen:
                     continue
                 seen.add(ext_id)
@@ -102,11 +120,10 @@ def fetch_bluebus_live(travel_date: str) -> List[Dict]:
                 seats = int(attrs.get("total_seats_left") or 15)
 
                 fc_code = attrs.get("cheapest_fare_class_code") or ""
-                fare_class = fare_class_map.get(fc_code) or "Comfort / Business Class"
+                fare_class = fare_class_map.get(fc_code) or "Comfort / VIP Class"
 
-                # Resolve boarding & dropoff station names from first/last segment
-                board_name = "Blue Bus Station"
-                drop_name = "Blue Bus Arrival"
+                board_name = default_station_label
+                drop_name = f"{default_station_label} Arrival"
                 seg_refs = ((conn.get("relationships") or {}).get("segments") or {}).get("data") or []
                 if seg_refs:
                     first_seg = segments_map.get(seg_refs[0].get("id"), {})
@@ -120,7 +137,7 @@ def fetch_bluebus_live(travel_date: str) -> List[Dict]:
 
                 results.append(
                     {
-                        "operator_id": "bluebus",
+                        "operator_id": operator_id,
                         "origin_city_id": origin_id,
                         "dest_city_id": dest_id,
                         "mode": "bus",
@@ -135,7 +152,7 @@ def fetch_bluebus_live(travel_date: str) -> List[Dict]:
                         "boarding_point_en": board_name,
                         "dropoff_point_ar": drop_name,
                         "dropoff_point_en": drop_name,
-                        "amenities_json": json.dumps(["wifi", "ac", "usb", "screen", "recline"]),
+                        "amenities_json": amenity_json,
                         "seats_available": seats,
                         "is_sponsored": 0,
                         "data_source": "live",
@@ -145,3 +162,26 @@ def fetch_bluebus_live(travel_date: str) -> List[Dict]:
                     }
                 )
     return results
+
+
+def fetch_bluebus_live(travel_date: str) -> List[Dict]:
+    return fetch_distribusion_operator_live(
+        operator_id="bluebus",
+        retailer_partner_number="928648",
+        booking_base_url="https://booking.bluebus.com.eg/result",
+        travel_date=travel_date,
+        amenities=["wifi", "ac", "usb", "screen", "recline"],
+        default_station_label="Blue Bus Station",
+    )
+
+
+def fetch_superjet_distribusion_live(travel_date: str) -> List[Dict]:
+    return fetch_distribusion_operator_live(
+        operator_id="superjet",
+        retailer_partner_number="755737",
+        booking_base_url="https://superjet.transport-ticket.com/result",
+        travel_date=travel_date,
+        amenities=["ac", "recline"],
+        default_station_label="Super Jet Station",
+        extra_query={"retailerPartnerNumber": "755737", "marketingCarrierCode": "SUJT", "locale": "en"},
+    )
