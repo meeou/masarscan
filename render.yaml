@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: masarscan
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: python3 -m backend.server
+    envVars:
+      - key: PORT
+        value: 8080
+      - key: HOST
+        value: 0.0.0.0
+      - key: SYNC_INTERVAL_MINS
+        value: 30
+      - key: TRAVELPAYOUTS_TOKEN
+        sync: false
+      - key: TRAVELPAYOUTS_MARKER
+        value: "826984"
