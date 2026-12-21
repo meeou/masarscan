@@ -415,6 +415,7 @@ function renderSearchResults(data) {
   });
 
   document.getElementById("resultsCountText").textContent = `${data.trips.length} ${t("tripsFound")}`;
+  renderHotelsAffiliate(data.query);
 
   const list = document.getElementById("tripsList");
   if (!data.trips.length) {
@@ -549,14 +550,38 @@ async function handleOutboundRedirect(trip) {
       ✓ ${state.lang === "ar" ? "بدون أي رسوم إضافية من مسار سكان — ادفع مباشرة للشركة الناقلة." : "Zero extra fees from MasarScan — pay the operator directly."}
     </div>
 
-    <div style="display:flex;gap:10px;margin-top:14px">
-      <a href="${clickData.target_url}" target="_blank" rel="noopener noreferrer" class="btn-primary" style="flex:1;display:grid;place-items:center;text-decoration:none">
+    <div style="display:flex;flex-direction:column;gap:8px;margin-top:14px">
+      <a href="${clickData.target_url}" target="_blank" rel="noopener noreferrer" class="btn-primary" style="display:grid;place-items:center;text-decoration:none">
         ${state.lang === "ar" ? `افتح موقع ${opName} لإتمام الحجز ↗` : `Continue to ${opName} Website ↗`}
+      </a>
+      <a href="https://search.hotellook.com/?destination=${encodeURIComponent(trip.dest_en)}&checkIn=${encodeURIComponent(state.search.date)}&adults=${state.passengers}&marker=826984" target="_blank" rel="noopener noreferrer" class="btn-outline" style="display:grid;place-items:center;text-decoration:none">
+        🏨 ${state.lang === "ar" ? `قارن أرخص الفنادق في ${destName} ↗` : `Compare Hotels in ${destName} ↗`}
       </a>
     </div>
   `;
 
   modal.classList.remove("hidden");
+}
+
+function renderHotelsAffiliate(query) {
+  const box = document.getElementById("hotelsAffiliateBox");
+  if (!box) return;
+  const destCity = state.cities.find((c) => c.id === query.to);
+  if (!destCity) {
+    box.classList.add("hidden");
+    return;
+  }
+  const destAr = destCity.name_ar;
+  const destEn = destCity.name_en;
+  const hotelUrl = `https://search.hotellook.com/?destination=${encodeURIComponent(destEn)}&checkIn=${encodeURIComponent(query.date)}&adults=${query.passengers}&marker=826984`;
+  box.innerHTML = `
+    <h4>🏨 ${state.lang === "ar" ? `محتاج فندق في ${destAr}؟` : `Need a hotel in ${destEn}?`}</h4>
+    <p>${state.lang === "ar" ? `قارن أرخص أسعار الفنادق والمنتجعات في ${destAr} لنفس تاريخ سفرك.` : `Compare the best hotel deals in ${destEn} for your travel dates.`}</p>
+    <a href="${hotelUrl}" target="_blank" rel="noopener noreferrer" class="hotel-aff-btn">
+      ${state.lang === "ar" ? `عرض أرخص فنادق ${destAr} ↗` : `Compare ${destEn} Hotels ↗`}
+    </a>
+  `;
+  box.classList.remove("hidden");
 }
 
 function closeModal() {

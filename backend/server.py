@@ -840,8 +840,12 @@ class AdminPageHandler(tornado.web.RequestHandler):
 class IndexHandler(tornado.web.RequestHandler):
     def get(self):
         self.set_header("Content-Type", "text/html; charset=utf-8")
-        index_path = FRONTEND_DIR / "index.html"
-        self.finish(index_path.read_text(encoding="utf-8"))
+        html = (FRONTEND_DIR / "index.html").read_text(encoding="utf-8")
+        adsense_id = os.environ.get("ADSENSE_CLIENT_ID", "").strip()
+        if adsense_id:
+            script = f'<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={adsense_id}" crossorigin="anonymous"></script>\n</head>'
+            html = html.replace("</head>", script, 1)
+        self.finish(html)
 
 
 def make_app() -> tornado.web.Application:
